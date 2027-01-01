@@ -1,6 +1,6 @@
 # ShopNest Product Copy Studio (M2)
 
-Built from the [M2 handbook specification](https://raushan1107.github.io/AI-Projects-Handbook-Azure/projects/mini-02-product-copy.html). ShopNest and its product data are fictional. Compare basic, rules-based, and few-shot prompts; use Pydantic structured outputs through Azure Foundry v1 Responses; check brand rules; export six products to JSON.
+A generative AI mini project for creating and reviewing product descriptions. ShopNest and its product data are fictional. Compare basic, rules-based, and few-shot prompts; use Pydantic structured outputs through Azure Foundry v1 Responses; check brand rules; export six products to JSON.
 
 ## Run locally
 Use Python 3.11+ (3.12 recommended). In VS Code open this folder:

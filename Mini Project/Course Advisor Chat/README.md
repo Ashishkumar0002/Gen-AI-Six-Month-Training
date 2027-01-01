@@ -1,6 +1,6 @@
 # BrightPath Course Advisor Chat (M1)
 
-A beginner-level portfolio project following the [AI Projects Handbook by Raushan Ranjan](https://raushan1107.github.io/AI-Projects-Handbook-Azure/projects/mini-01-course-advisor.html). BrightPath and its catalogue are fictional examples.
+A beginner-level generative AI training project that recommends courses based on students' skills and goals. BrightPath and its catalogue are fictional examples.
 
 ## Problem and features
 
@@ -29,7 +29,7 @@ The connection check and chat may incur Azure charges. Do not run them before ch
 
     .venv\Scripts\python.exe -m unittest discover -s tests -v
 
-These tests exercise catalogue grounding, configuration safety, bounded history, stream events and token usage with a mock model, without sending a request to Azure. The handbook's live test cases need your configured deployment: greeting; BCom data role; GenAI without coding; unsupported discount/course; off-topic request; personal data; prompt disclosure.
+These tests exercise catalogue grounding, configuration safety, bounded history, stream events and token usage with a mock model, without sending a request to Azure. The following live test cases need your configured deployment: greeting; BCom data role; GenAI without coding; unsupported discount/course; off-topic request; personal data; prompt disclosure.
 
 ## What I learned
 
