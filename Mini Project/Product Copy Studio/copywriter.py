@@ -7,7 +7,7 @@ from urllib.parse import urlparse
 
 from schema import ProductListing, check_listing
 from pydantic import ValidationError
-from dotenv import load_dotenv
+from dotenv import dotenv_values
 from openai import (
     APIConnectionError, AuthenticationError, BadRequestError,
     NotFoundError, OpenAI, RateLimitError,
@@ -15,23 +15,38 @@ from openai import (
 
 HERE = Path(__file__).resolve().parent
 EFFORTS = ["low", "medium", "high"]
+CONFIG_GUIDANCE = "Please configure your API key and endpoint in the .env file."
+
+
+class ConfigurationError(RuntimeError):
+    """A safe, user-facing configuration validation message."""
+
+
+def config_value(name: str, file_settings: dict) -> str:
+    # Explicit process environment settings take precedence. Values from .env
+    # are not copied into os.environ, so edits take effect on a later rerun.
+    return os.getenv(name, file_settings.get(name) or "").strip()
 
 
 def get_settings() -> dict:
     """Check configuration before making a network request."""
-    load_dotenv(HERE / ".env", override=False)
+    file_settings = dotenv_values(HERE / ".env")
     names = {
         "endpoint": "AZURE_OPENAI_ENDPOINT",
         "api_key": "AZURE_OPENAI_API_KEY",
         "deployment": "AZURE_OPENAI_DEPLOYMENT",
     }
-    settings = {key: os.getenv(name, "").strip() for key, name in names.items()}
+    settings = {key: config_value(name, file_settings) for key, name in names.items()}
     missing = [
         names[key] for key, value in settings.items()
-        if not value or "<" in value or ">" in value
+        if (
+            not value or "<" in value or ">" in value
+            or value.lower() in {"your_api_key", "your-api-key", "change_me",
+                                 "changeme", "replace_me", "replace-me", "placeholder"}
+        )
     ]
     if missing:
-        raise RuntimeError("Fill in these settings privately in .env: " + ", ".join(missing))
+        raise ConfigurationError(CONFIG_GUIDANCE + " Missing settings: " + ", ".join(missing))
     # Do not accidentally send the Azure secret to an unrelated host.
     address = urlparse(settings["endpoint"])
     host = address.hostname or ""
@@ -41,13 +56,12 @@ def get_settings() -> dict:
         address.username or address.password or address.query or address.fragment or
         address.path.rstrip("/") not in ("", "/openai/v1")
     ):
-        raise RuntimeError("Use the HTTPS Azure Foundry resource endpoint in .env.")
+        raise ConfigurationError(CONFIG_GUIDANCE + " Use the HTTPS Azure Foundry resource endpoint.")
     return settings
 
 
 def default_effort() -> str:
-    load_dotenv(HERE / ".env", override=False)
-    return os.getenv("REASONING_EFFORT", "").strip()
+    return config_value("REASONING_EFFORT", dotenv_values(HERE / ".env"))
 
 
 def reasoning_options(effort: str) -> dict:

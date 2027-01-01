@@ -22,13 +22,13 @@ class AdvisorTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             reasoning_options("invalid")
 
-    @patch("advisor.load_dotenv")
+    @patch("advisor.dotenv_values", return_value={})
     def test_missing_settings(self, _):
         with patch.dict(os.environ, {}, clear=True):
             with self.assertRaisesRegex(RuntimeError, "AZURE_OPENAI_API_KEY"):
                 get_settings()
 
-    @patch("advisor.load_dotenv")
+    @patch("advisor.dotenv_values", return_value={})
     def test_reject_non_azure_endpoint(self, _):
         with patch.dict(os.environ, {
             "AZURE_OPENAI_ENDPOINT": "https://example.invalid/",

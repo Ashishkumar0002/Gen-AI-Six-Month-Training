@@ -4,7 +4,7 @@ import streamlit as st
 from demo import demo_reply, demo_stream
 
 from advisor import (
-    EFFORTS, MAX_INPUT_CHARS, build_instructions, contains_obvious_personal_details,
+    CONFIG_MESSAGE, ConfigurationError, EFFORTS, MAX_INPUT_CHARS, build_instructions, contains_obvious_personal_details,
     create_client, default_effort, friendly_error, get_settings, stream_reply,
 )
 
@@ -20,27 +20,30 @@ if "last_usage" not in st.session_state:
     st.session_state.last_usage = {}
 
 
-@st.cache_resource
 def load_advisor():
     settings = get_settings()
     return create_client(settings), settings["deployment"], build_instructions()
 
 
 ready = False
+setup_message = CONFIG_MESSAGE
 try:
     client, deployment, instructions = load_advisor()
     ready = True
-except RuntimeError as exc:
-    # Only the local validation messages contain known non-secret text.
-    st.info(str(exc) + ". Offline demo is available without credentials.")
+except ConfigurationError as exc:
+    # Validation messages contain only settings names, never their values.
+    setup_message = str(exc)
+    st.info(setup_message + " Optional offline demo is available in Settings.")
 except (OSError, ValueError):
-    st.error("Course catalogue or prompt could not be loaded.")
+    setup_message = "Course catalogue or prompt could not be loaded."
+    st.error(setup_message)
 except Exception:
-    st.error("Unable to set up the advisor. Check your configuration.")
+    setup_message = "Unable to set up the advisor. Check your configuration."
+    st.error(setup_message)
 
 with st.sidebar:
     st.header("Settings")
-    offline = st.checkbox("Offline demo (no AI/API)", value=not ready, help="Rule-based catalogue demonstration with no model calls.")
+    offline = st.checkbox("Offline demo (no AI/API)", value=False, help="Explicitly choose a rule-based catalogue demonstration with no model calls.")
     if offline:
         st.info("Demo mode: suggestions use local rules; token usage is unavailable.")
     effort = default_effort()
@@ -68,9 +71,8 @@ for message in st.session_state.messages:
     with st.chat_message(message["role"]):
         st.write(message["content"])
 
-question = st.chat_input("I'm a BCom student and want a data job", disabled=not (ready or offline),
-                         max_chars=MAX_INPUT_CHARS)
-if question and (ready or offline):
+question = st.chat_input("I'm a BCom student and want a data job", max_chars=MAX_INPUT_CHARS)
+if question:
     question = question.strip()
     if not question:
         st.warning("Please enter a question.")
@@ -78,7 +80,8 @@ if question and (ready or offline):
     if contains_obvious_personal_details(question):
         st.warning("Please remove phone numbers, emails or IDs. You can describe your studies and goals instead.")
         st.stop()
-    st.session_state.messages.append({"role": "user", "content": question})
+    local_only = bool(offline or not ready)
+    st.session_state.messages.append({"role": "user", "content": question, "local_only": local_only})
     with st.chat_message("user"):
         st.write(question)
     with st.chat_message("assistant"):
@@ -86,14 +89,23 @@ if question and (ready or offline):
         try:
             if offline:
                 reply = st.write_stream(demo_stream(demo_reply(question, st.session_state.messages)))
+            elif not ready:
+                # Keep chat usable and place setup guidance in the response itself.
+                reply = setup_message
+                st.write(reply)
             else:
+                # Do not send local-only demo or setup-error turns to the provider.
+                model_history = [
+                    {"role": m["role"], "content": m["content"]}
+                    for m in st.session_state.messages if not m.get("local_only")
+                ]
                 reply = st.write_stream(stream_reply(
-                    client, deployment, instructions, st.session_state.messages,
+                    client, deployment, instructions, model_history,
                     effort, latest_usage,
                 ))
             if not isinstance(reply, str) or not reply.strip():
                 raise RuntimeError("Empty response")
-            st.session_state.messages.append({"role": "assistant", "content": reply})
+            st.session_state.messages.append({"role": "assistant", "content": reply, "local_only": local_only})
             # Retain at most ten exchanges in memory as well as on the wire.
             st.session_state.messages = st.session_state.messages[-20:]
             st.session_state.last_usage = latest_usage

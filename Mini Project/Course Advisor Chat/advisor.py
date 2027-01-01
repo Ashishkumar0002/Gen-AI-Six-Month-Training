@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 from urllib.parse import urlparse
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values
 from openai import (
     APIConnectionError, AuthenticationError, BadRequestError,
     NotFoundError, OpenAI, RateLimitError,
@@ -17,37 +17,58 @@ MAX_INPUT_CHARS = 3000
 EFFORTS = ["low", "medium", "high"]
 
 
+class ConfigurationError(RuntimeError):
+    """Expected, non-secret configuration problem."""
+
+
+CONFIG_MESSAGE = "Please configure your API key and endpoint in the .env file."
+CONFIG_NAMES = {
+    "endpoint": "AZURE_OPENAI_ENDPOINT",
+    "api_key": "AZURE_OPENAI_API_KEY",
+    "deployment": "AZURE_OPENAI_DEPLOYMENT",
+}
+
+
+def read_config(names) -> dict:
+    """Read current configuration on every rerun; explicit environment values win."""
+    file_values = dotenv_values(HERE / ".env")
+    return {name: (os.getenv(name, file_values.get(name) or "") or "").strip()
+            for name in names}
+
+
+def is_placeholder(value: str) -> bool:
+    normalized = value.lower().strip()
+    return (not normalized or "<" in normalized or ">" in normalized
+            or normalized.startswith(("your_", "your-", "your "))
+            or normalized in {"changeme", "change_me", "replace_me", "placeholder", "insert_key_here", "yourkey"})
+
+
 def get_settings() -> dict:
     """Check configuration before making a network request."""
-    load_dotenv(HERE / ".env", override=False)
-    names = {
-        "endpoint": "AZURE_OPENAI_ENDPOINT",
-        "api_key": "AZURE_OPENAI_API_KEY",
-        "deployment": "AZURE_OPENAI_DEPLOYMENT",
-    }
-    settings = {key: os.getenv(name, "").strip() for key, name in names.items()}
-    missing = [
-        names[key] for key, value in settings.items()
-        if not value or "<" in value or ">" in value
-    ]
+    values = read_config(CONFIG_NAMES.values())
+    settings = {key: values[name] for key, name in CONFIG_NAMES.items()}
+    missing = [CONFIG_NAMES[key] for key, value in settings.items() if is_placeholder(value)]
     if missing:
-        raise RuntimeError("Fill in these settings privately in .env: " + ", ".join(missing))
+        raise ConfigurationError(CONFIG_MESSAGE + " Missing or placeholder: " + ", ".join(missing) + ".")
     # Do not accidentally send the Azure secret to an unrelated host.
-    address = urlparse(settings["endpoint"])
-    host = address.hostname or ""
-    if (
-        address.scheme != "https" or
-        not host.endswith((".openai.azure.com", ".services.ai.azure.com")) or
-        address.username or address.password or address.query or address.fragment or
-        address.path.rstrip("/") not in ("", "/openai/v1")
-    ):
-        raise RuntimeError("Use the HTTPS Azure Foundry resource endpoint in .env.")
+    try:
+        address = urlparse(settings["endpoint"])
+        host = address.hostname or ""
+        valid = (
+            address.scheme == "https" and
+            host.endswith((".openai.azure.com", ".services.ai.azure.com")) and
+            not (address.username or address.password or address.query or address.fragment) and
+            address.path.rstrip("/") in ("", "/openai/v1")
+        )
+    except ValueError:
+        valid = False
+    if not valid:
+        raise ConfigurationError(CONFIG_MESSAGE + " Use the HTTPS Azure Foundry resource endpoint in .env.")
     return settings
 
 
 def default_effort() -> str:
-    load_dotenv(HERE / ".env", override=False)
-    return os.getenv("REASONING_EFFORT", "").strip()
+    return read_config(["REASONING_EFFORT"])["REASONING_EFFORT"]
 
 
 def reasoning_options(effort: str) -> dict:

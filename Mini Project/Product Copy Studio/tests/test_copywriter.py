@@ -1,6 +1,6 @@
 import unittest
 from types import SimpleNamespace as NS
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from pydantic import ValidationError
 from schema import ProductListing, check_listing
@@ -11,6 +11,13 @@ import json
 
 class CopyTests(unittest.TestCase):
     def setUp(self):
+        # Mock environment loading so regression tests never read real secrets.
+        dotenv = patch("copywriter.dotenv_values", return_value={})
+        effort = patch.dict("os.environ", {"REASONING_EFFORT": ""})
+        dotenv.start()
+        effort.start()
+        self.addCleanup(dotenv.stop)
+        self.addCleanup(effort.stop)
         self.products = load_products()
         self.example = ProductListing.model_validate(json.loads(few_shot_messages()[1]["content"]))
 
