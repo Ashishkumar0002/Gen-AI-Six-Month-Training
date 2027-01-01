@@ -1,7 +1,7 @@
 """Three-tab educational Streamlit tool; no model requests on load."""
 import json
 import streamlit as st
-from copywriter import (LEVELS, batch_listings, create_client, friendly_error,
+from copywriter import (CONFIG_GUIDANCE, LEVELS, ConfigurationError, batch_listings, create_client, friendly_error,
                         generate_listing, get_settings, load_products, write_copy)
 from schema import check_listing
 
@@ -10,7 +10,6 @@ st.title("🛒 ShopNest Product Copy Studio")
 st.caption("Compare prompts, create schema-valid draft copy, and check brand rules.")
 st.info("Fictional product catalogue. Generating content uses your configured Azure model. Nothing is automatically published.")
 
-@st.cache_resource
 def load_client():
     settings = get_settings()
     return create_client(settings), settings["deployment"]
@@ -21,14 +20,25 @@ except (OSError, ValueError):
     st.error("Could not read the product CSV.")
     st.stop()
 
-ready = False
+configuration_error = None
 try:
     client, deployment = load_client()
-    ready = True
-except RuntimeError as exc:
-    st.warning(str(exc))
+except ConfigurationError as exc:
+    # The settings validator only reports safe variable names, not secret values.
+    configuration_error = str(exc)
 except Exception:
-    st.error("Check your Azure settings.")
+    configuration_error = CONFIG_GUIDANCE
+
+if configuration_error:
+    st.info("You can explore every tab. Add your Azure settings privately in .env to generate real model results.")
+
+def can_generate(result_key):
+    """Keep UI available, but never make a request without valid configuration."""
+    st.session_state.pop(result_key, None)
+    if configuration_error:
+        st.warning(configuration_error)
+        return False
+    return True
 
 names = [p["name"] for p in products]
 tab_lab, tab_one, tab_batch = st.tabs(["Prompt Lab", "Structured listing", "Batch export"])
@@ -39,7 +49,7 @@ with tab_lab:
     product = products[names.index(choice)]
     with st.expander("Source facts"):
         st.json(product)
-    if st.button("Write all 3 levels (3 requests)", disabled=not ready, type="primary"):
+    if st.button("Write all 3 levels (3 requests)", type="primary") and can_generate("lab_results"):
         rows = []
         for level in LEVELS:
             try:
@@ -62,7 +72,7 @@ with tab_one:
     st.subheader("Generate one typed listing")
     choice = st.selectbox("Product", names, key="one_product")
     product = products[names.index(choice)]
-    if st.button("Generate listing (1 request)", disabled=not ready, type="primary"):
+    if st.button("Generate listing (1 request)", type="primary") and can_generate("one_result"):
         try:
             listing, tokens = generate_listing(client, deployment, product)
             st.session_state.one_result = (choice, listing, tokens, check_listing(listing, product))
@@ -87,7 +97,7 @@ with tab_one:
 with tab_batch:
     st.subheader("Batch export")
     st.write(f"{len(products)} products, one model request each.")
-    if st.button(f"Generate all ({len(products)} requests)", disabled=not ready, type="primary"):
+    if st.button(f"Generate all ({len(products)} requests)", type="primary") and can_generate("batch_result"):
         bar = st.progress(0.0)
         def progress(i, n, product):
             bar.progress(i/n, text=f"{i}/{n}: {product['name']}")
