@@ -1,0 +1,6 @@
+streamlit>=1.50,<2
+pydantic>=2,<3
+pillow>=10.1,<14
+python-dotenv>=1,<2
+openai>=2,<3
+azure-ai-vision-imageanalysis>=1,<2

@@ -1,0 +1,20 @@
+{
+  "Data Analyst (fresher)": [
+    "How would you explain a surprising trend in a dashboard to a non-technical teammate?",
+    "Describe a time when you cleaned or checked a dataset. What was your approach?",
+    "Tell me about a project where your analysis changed a decision.",
+    "How would you identify missing or invalid values before building a report?"
+  ],
+  "Cloud / Azure support (fresher)": [
+    "Why do you want to work in cloud support?",
+    "A customer reports a slow application. What would you investigate first?",
+    "Explain a subscription and a resource group to someone new to Azure.",
+    "Describe a technical challenge and the steps you took to solve it."
+  ],
+  "Career switcher (tech role)": [
+    "Tell me how your previous experience prepared you for a tech role.",
+    "What have you learned or built recently to develop your technical skills?",
+    "Describe a time you learned an unfamiliar tool under a deadline.",
+    "How would you contribute your transferable skills to a new engineering team?"
+  ]
+}
